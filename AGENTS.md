@@ -667,7 +667,10 @@ cross-build or optional skipped workflow as passed.
 Edit original `assets/icon-source.svg` within the supported rectangle/polygon
 renderer; regenerate **both** Resources icons. `logo.png` is real RGBA PNG and
 `logo.svg` embeds its byte-identical PNG data URI: **PNG-in-SVG**, not the reverse.
-For arbitrary artwork use a pinned real SVG rasterizer. Never rename SVG to PNG.
+For arbitrary artwork use a pinned real SVG rasterizer, or commit a
+non-interlaced 1024x1024 8-bit RGBA `assets/icon-source.png` that
+`generate_icons.py` embeds verbatim; the SVG source wins when both exist.
+Never rename SVG to PNG.
 
 The scaffold is MIT; retain its copyright/license. Review all bundled tools,
 static libraries and language runtimes separately and include required notices
