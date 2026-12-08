@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rasterize the original rectangle/polygon SVG and embed the PNG into a 64x64 SVG."""
+"""Rasterize the rectangle/polygon SVG or embed a raster source PNG into a 64x64 SVG."""
 import argparse
 import base64
 import json
@@ -68,12 +68,29 @@ def render(source):
             + chunk(b"IEND", b""))
 
 
+def render_raster_source(path):
+    data = path.read_bytes()
+    header = b"\x89PNG\r\n\x1a\n"
+    if data[:8] != header or len(data) < 33 or data[12:16] != b"IHDR":
+        raise ValueError("raster icon source must be a PNG: " + str(path))
+    width, height, depth, color, compression, filter, interlace = struct.unpack(">IIBBBBB", data[16:29])
+    if (width, height, depth, color, compression, filter, interlace) != (1024, 1024, 8, 6, 0, 0, 0):
+        raise ValueError("raster icon source must be a non-interlaced 1024x1024 8-bit RGBA PNG: " + str(path))
+    return data
+
+
 def generate(root, check=False):
     root = Path(root)
     config = json.loads((root / "template.json").read_text())
     directory = root / "component" / config["repository"] / "Resources"
-    source = (root / "assets" / "icon-source.svg").read_bytes()
-    png = render(source)
+    svg_source = root / "assets" / "icon-source.svg"
+    png_source = root / "assets" / "icon-source.png"
+    if svg_source.is_file():
+        png = render(svg_source.read_bytes())
+    elif png_source.is_file():
+        png = render_raster_source(png_source)
+    else:
+        raise ValueError("icon source is missing: " + str(svg_source) + " or " + str(png_source))
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64" viewport-fill-opacity="0">\n'
            '  <image x="0" y="0" width="64" height="64" xlink:href="data:image/png;base64,'
            + base64.b64encode(png).decode("ascii") + '"/>\n</svg>\n').encode("ascii")
