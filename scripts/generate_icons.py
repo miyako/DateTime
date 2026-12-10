@@ -47,11 +47,11 @@ def render(source):
             raise ValueError("unsupported SVG element: " + kind)
         shapes.append((kind, data, rgba))
     rows = bytearray()
-    for py in range(1024):
+    for py in range(512):
         rows.append(0)
-        y = (py + 0.5) / 16
-        for px in range(1024):
-            x = (px + 0.5) / 16
+        y = (py + 0.5) / 8
+        for px in range(512):
+            x = (px + 0.5) / 8
             color = b"\0\0\0\0"
             for kind, data, rgba in shapes:
                 if kind == "rect":
@@ -63,7 +63,7 @@ def render(source):
                     color = rgba
             rows.extend(color)
     return (b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", struct.pack(">IIBBBBB", 1024, 1024, 8, 6, 0, 0, 0))
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 512, 512, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
             + chunk(b"IEND", b""))
 
@@ -74,8 +74,8 @@ def render_raster_source(path):
     if data[:8] != header or len(data) < 33 or data[12:16] != b"IHDR":
         raise ValueError("raster icon source must be a PNG: " + str(path))
     width, height, depth, color, compression, filter, interlace = struct.unpack(">IIBBBBB", data[16:29])
-    if (width, height, depth, color, compression, filter, interlace) != (1024, 1024, 8, 6, 0, 0, 0):
-        raise ValueError("raster icon source must be a non-interlaced 1024x1024 8-bit RGBA PNG: " + str(path))
+    if (width, height, depth, color, compression, filter, interlace) != (512, 512, 8, 6, 0, 0, 0):
+        raise ValueError("raster icon source must be a non-interlaced 512x512 8-bit RGBA PNG: " + str(path))
     return data
 
 
