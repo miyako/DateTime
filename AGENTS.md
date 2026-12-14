@@ -577,6 +577,7 @@ The helper's JSON statuses are strictly `passed` / `failed` / `not_run`.
 | Compiled 4D host | Unpacked artifact, fresh report, compiled mode true | Intel/Windows 4D remain separate checks |
 | Dependency-manager install | Actual published asset download/load | Manual local install is not this check |
 | Signing/notarization | Final signed artifact checks, Accepted notarization when enabled | Optional; normally `not_run`, unsigned stated clearly |
+| Windows Authenticode | Central signed artifact evidence verified by `scripts/sign_windows.py` and staged `windows_signing` manifest provenance | Requires the central policy allowlist and Entra FIC; fails closed without them |
 
 Summarize revision/input digest, language, tool versions/platform, exact commands,
 artifact/report paths and unvalidated checks. Never describe an Apple Silicon
@@ -727,9 +728,31 @@ the final ZIP after signing. It revalidates original compiler provenance and
 binds all final asset hashes, refusing changes during host testing. Stable outputs
 are `dist/<repository>.zip`, `.dmg`, `-signing.json` and `.acceptance.json`; evidence
 distinguishes source/compiler/unsigned-host/signing/final-host stages. Signing
-timestamps and notarization are not reproducibility promises. Windows
-Authenticode is not implemented. A successful CLI/notary check does not prove
-native Intel/Windows 4D loading or Dependency manager installation.
+timestamps and notarization are not reproducibility promises. A successful
+CLI/notary check does not prove native Intel/Windows 4D loading or Dependency
+manager installation.
+
+Windows Authenticode signing of the bundled Windows CLI is mandatory at publish
+time, following the miyako/shadow reference. Publish stages
+`build/windows-x64/<cli>.exe`, uploads it as
+`windows-unsigned-<run-id>-<attempt>` with `compression-level: 0`, and calls the
+pinned central reusable workflow
+`miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4`
+with `id-token: write`; there are no signing secrets in this repository and no
+unsigned fallback. `scripts/sign_windows.py verify` (canary) or `stage`
+(publish) fails closed unless the central `evidence.json` binds this repository
+and owner IDs, an allowlisted main `workflow_dispatch` caller workflow, this run
+and unsigned artifact digest, the central policy reference/SHA, the fixed
+publisher subject, profile EKU and signer/timestamp roots, and x64 PE32+ bytes
+whose original hash matches the built manifest. `stage` rebinds the Windows
+`build-manifest.json` to the signed hash while recording
+`windows_signing.original_binary_sha256` and the evidence digest, and writes
+`<cli>.exe.signing-evidence.json` beside the executable; `assemble()` carries
+that evidence into the component resources, so the released ZIP ships the signed
+executable. Before signing, the central signing policy must allowlist this
+repository's exact caller refs and PE file name, and the Entra federated
+identity credential must trust that caller subject and workflow SHA. Authenticode
+evidence does not constitute native Windows 4D runtime acceptance.
 
 For approved signed releases, register private values in the **destination**
 repository under **Settings → Secrets and variables → Actions → Secrets → New

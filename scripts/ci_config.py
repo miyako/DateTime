@@ -111,6 +111,11 @@ def assemble(root=ROOT):
     mac.chmod(0o755)
     shutil.copyfile(inputs[2], windows)
     windows.chmod(0o755)
+    evidence = inputs[2].with_name(inputs[2].name + ".signing-evidence.json")
+    if evidence.exists():
+        if evidence.is_symlink() or not evidence.is_file() or evidence.stat().st_size == 0:
+            raise ValueError("Windows signing evidence must be a regular nonempty file")
+        shutil.copyfile(evidence, windows.with_name(windows.name + ".signing-evidence.json"))
     return destination
 
 

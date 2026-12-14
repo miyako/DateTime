@@ -159,8 +159,50 @@ and staples a DMG, repacks `DateTime.zip` from the final mounted DMG, and reruns
 the exact final ZIP's compiled-host checks. Missing credentials or failed
 signing never fall back to unsigned. See [AGENTS.md](AGENTS.md#8-icons-licensing-and-optional-signing)
 for the seven Apple secret requirements; the local six-secret provisioning
-helper does not supply `CODESIGN_APPLE_ID`. Windows Authenticode is not included.
-Adding secrets alone neither enables signing nor authorizes a release.
+helper does not supply `CODESIGN_APPLE_ID`. Adding secrets alone neither enables
+signing nor authorizes a release.
+
+### Windows Authenticode signing (CLI)
+
+The bundled Windows CLI `datetime.exe` is signed at publish time, following the
+[miyako/shadow](https://github.com/miyako/shadow) reference: Publish stages the
+exact `windows-x64` build output, uploads the raw unsigned executable as
+`windows-unsigned-<run-id>-<attempt>` (uncompressed, digest-bound), and calls the
+pinned central reusable workflow
+`miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4`
+with `id-token: write`. The central service signs with the fixed fourD-public
+Azure Trusted Signing profile and returns `windows-signed-<run-id>-<attempt>`
+containing `original/datetime.exe`, `signed/datetime.exe` and `evidence.json`.
+Nothing falls back to unsigned: a missing or mismatched signing output fails the
+dependency chain before compilation, so no release can ship an unsigned Windows
+CLI.
+
+`scripts/sign_windows.py` fails closed unless the returned evidence binds this
+exact repository and owner IDs, an allowlisted main caller workflow
+(`publish.yml` or the `windows-signing.yml` canary), `workflow_dispatch` on
+`refs/heads/main`, this run and the unsigned artifact digest, the central policy
+reference and SHA, the fixed publisher subject, profile EKU and signer/timestamp
+root hashes, and x64 PE32+ bytes whose original hash equals the built manifest.
+The separate manual, main-only **Windows signing canary** workflow builds, signs
+and verifies without publishing anything. Publish's staging job additionally
+replaces `build/windows-x64/datetime.exe` with the verified signed bytes, records
+the signed hash next to the preserved original build hash in `build-manifest.json`
+under `windows_signing`, stores the evidence beside the executable, and only then
+uploads `cli-windows-x64-signed` for component assembly. `assemble()` copies
+`datetime.exe.signing-evidence.json` into the component resources, so the
+released `DateTime.zip` contains the signed executable and its Authenticode
+evidence. No signing secrets live in this repository.
+
+Prerequisites outside this repository: the central
+[signing policy](https://github.com/miyako/4d-windows-signing/blob/main/policy/signing-policy.json)
+must allowlist `miyako/DateTime` (repository id `1446691217`, owner id
+`1725068`) for the caller refs
+`miyako/DateTime/.github/workflows/publish.yml@refs/heads/main` and
+`miyako/DateTime/.github/workflows/windows-signing.yml@refs/heads/main`, with
+the file `datetime.exe`; and the one-time Entra federated identity credential
+must trust that exact caller subject and pinned reusable-workflow SHA. Until
+both are merged and configured, Publish fails closed at the signing job; run
+the canary first to validate the path.
 
 ### Release tags and compatibility
 

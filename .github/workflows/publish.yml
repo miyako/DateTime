@@ -80,8 +80,96 @@ jobs:
       source_sha: ${{ needs.version.outputs.source_sha }}
       release_call: true
 
-  compile:
+  windows-unsigned:
+    name: Stage the unsigned Windows CLI for central signing
     needs: [version, native]
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+      artifact-digest: ${{ steps.unsigned.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.version.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-x64
+          path: build/windows-x64
+      - name: Verify the built Windows CLI provenance for this release revision
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "scripts")
+          from build_provenance import verify
+          manifest = verify(".", "windows-x64", "build/windows-x64/datetime.exe")
+          if manifest.get("execution") != "passed":
+              raise SystemExit("the Windows CLI manifest does not record native execution")
+          PY
+        shell: bash
+      - name: Upload the raw unsigned Windows executable
+        id: unsigned
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/windows-x64/datetime.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  windows-sign:
+    name: Sign the Windows CLI through the central service
+    needs: windows-unsigned
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    with:
+      unsigned-artifact-id: ${{ needs.windows-unsigned.outputs.artifact-id }}
+      unsigned-artifact-digest: ${{ needs.windows-unsigned.outputs.artifact-digest }}
+
+  windows-signed:
+    name: Verify and stage the centrally signed Windows CLI
+    needs: [version, windows-unsigned, windows-sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.version.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.windows-sign.outputs.signed-artifact-id }}
+          path: signed-artifact
+          merge-multiple: true
+      - name: Verify central signing evidence and stage the signed executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/sign_windows.py stage --root . --download signed-artifact
+      - name: Upload the verified signed Windows CLI
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-windows-x64-signed
+          path: build/windows-x64/*
+          if-no-files-found: error
+          retention-days: 7
+
+  compile:
+    needs: [version, native, windows-signed]
     runs-on: macos-15
     env:
       FOURD_ENABLED: ${{ vars.FOURD_ENABLED }}
@@ -107,7 +195,7 @@ jobs:
           path: build/macos-arm64
       - uses: actions/download-artifact@v4
         with:
-          name: cli-windows-x64
+          name: cli-windows-x64-signed
           path: build/windows-x64
       - name: Download SHA-256-verified tool4D
         run: python scripts/ci_config.py download-tool4d
