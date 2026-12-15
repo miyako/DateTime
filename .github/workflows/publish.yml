@@ -106,9 +106,10 @@ jobs:
         run: |
           python - <<'PY'
           import sys
+          from pathlib import Path
           sys.path.insert(0, "scripts")
           from build_provenance import verify
-          manifest = verify(".", "windows-x64", "build/windows-x64/datetime.exe")
+          manifest = verify(Path("."), "windows-x64", Path("build/windows-x64/datetime.exe"))
           if manifest.get("execution") != "passed":
               raise SystemExit("the Windows CLI manifest does not record native execution")
           PY
@@ -151,6 +152,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Download the built Windows CLI and its build manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: cli-windows-x64
+          path: build/windows-x64
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           artifact-ids: ${{ needs.windows-sign.outputs.signed-artifact-id }}

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import os
 import sys
 import tempfile
@@ -107,8 +108,14 @@ class CentralSigningPinTests(unittest.TestCase):
         contents = (REPO_ROOT / ".github/workflows/publish.yml").read_text(encoding="utf-8")
         self.assertIn("name: cli-windows-x64-signed", contents)
         self.assertNotIn("name: cli-windows-x64-signed2", contents)
-        self.assertEqual(contents.count("name: cli-windows-x64\n"), 1,
-                         "publish must download the unsigned artifact only in the staging job")
+        jobs = {}
+        sections = re.split(r"\n  (?=[a-z][a-z0-9-]*:\n)", contents.split("\njobs:\n", 1)[1])
+        for section in sections:
+            jobs[section.split(":", 1)[0].strip()] = section
+        downloads = {name for name, body in jobs.items() if "name: cli-windows-x64\n" in body}
+        self.assertEqual(downloads, {"windows-unsigned", "windows-signed"},
+                         "only the signing staging jobs may download the unsigned Windows CLI")
+        self.assertIn("name: cli-windows-x64-signed\n", jobs["compile"])
 
     def test_signing_helper_is_a_bound_build_input(self):
         contents = (REPO_ROOT / "scripts/build_provenance.py").read_text(encoding="utf-8")
