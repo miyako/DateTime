@@ -116,6 +116,10 @@ class CentralSigningPinTests(unittest.TestCase):
         self.assertEqual(downloads, {"windows-unsigned", "windows-signed"},
                          "only the signing staging jobs may download the unsigned Windows CLI")
         self.assertIn("name: cli-windows-x64-signed\n", jobs["compile"])
+        for variable in ("SIGNED_ARTIFACT_ID", "SIGNED_ARTIFACT_DIGEST",
+                         "UNSIGNED_ARTIFACT_ID", "UNSIGNED_ARTIFACT_DIGEST"):
+            self.assertIn(f"      {variable}: ${{{{ needs.", jobs["windows-signed"],
+                          "sign_windows.py stage reads the signing artifact bindings from env")
 
     def test_signing_helper_is_a_bound_build_input(self):
         contents = (REPO_ROOT / "scripts/build_provenance.py").read_text(encoding="utf-8")
