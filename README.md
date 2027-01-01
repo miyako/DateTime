@@ -97,6 +97,11 @@ python3 scripts/test_4d.py --root . --tool4d .tools/tool4d.app/Contents/MacOS/to
   --component build/release-test/DateTime.4dbase
 ```
 
+For tool4d 20.8, the compiled-package host check stages an exact-byte runtime
+view of the archived `.4DZ`, `Resources/`, and `Libraries/` adjacent in
+`Components/`. The helper verifies file inventories and bytes; the release ZIP
+and verification inventory remain strictly `Contents/`.
+
 `--tag` validates metadata, **does not publish/create a tag**. Packaging requires
 actual fresh compilation, native resources, source stripping, explicit ZIP
 directory records and final real unpacked compiled-host loading. Missing
