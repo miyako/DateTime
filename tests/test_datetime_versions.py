@@ -121,18 +121,26 @@ class DateTimeVersionTests(unittest.TestCase):
     def test_mixed_bare_and_legacy_history_selects_numeric_baseline_without_touching_refs(self):
         tags = ["v1.9.9", "1.10.2", "v1.10.1", "1.9.99", "2.0.0-rc.1",
                 "v20.0.0-rc.1", "9.0.0+build", "v9.0.0+build", "01.2.3",
-                "v01.2.3", "vv8.0.0", "garbage"]
+                "v01.2.3", "vv8.0.0", "garbage", self.version, "v" + self.version]
         for tag in tags:
             self.git("tag", tag)
         before = self.snapshot()
         refs = self.git("show-ref", "--tags")
-        for mode, version in (("patch", "1.10.3"), ("minor", "1.11.0"), ("major", "2.0.0")):
+        major, minor, patch = map(int, self.version.split("."))
+        expected = {
+            "patch": f"{major}.{minor}.{patch + 1}",
+            "minor": f"{major}.{minor + 1}.0",
+            "major": f"{major + 1}.0.0",
+        }
+        for mode, version in (("patch", expected["patch"]), ("minor", expected["minor"]),
+                             ("major", expected["major"])):
             self.assertEqual(bump_release.next_version(self.root, mode),
                              {"version": version, "tag": version})
         self.assertEqual(before, self.snapshot())
         self.assertEqual(refs, self.git("show-ref", "--tags"))
-        self.assertEqual(bump_release.next_version(self.root, "patch", tags=["1.9.9", "v1.10.2"]),
-                         {"version": "1.10.3", "tag": "1.10.3"})
+        self.assertEqual(bump_release.next_version(
+            self.root, "patch", tags=["1.9.9", "v" + self.version]),
+            {"version": expected["patch"], "tag": expected["patch"]})
         with self.assertRaisesRegex(ValueError, "ahead"):
             bump_release.next_version(self.root, "patch", tags=["0.0.0", "v0.0.0"])
 
